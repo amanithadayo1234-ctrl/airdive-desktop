@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 Add-Type -AssemblyName System.Windows.Forms
+try { Add-Type -AssemblyName System.Speech } catch {}
 
 $win32Code = @"
 using System;
@@ -459,6 +460,30 @@ while ($true) {
                         $resp = @{ id = $id; ok = $true; launched = $resolved }
                     } catch {
                         $resp = @{ id = $id; ok = $false; error = $_.Exception.Message }
+                    }
+                }
+            }
+            "transcribe_wav" {
+                $wavPath = [string]$cmd.path
+                if (-not (Test-Path -LiteralPath $wavPath)) {
+                    $resp = @{ id = $id; ok = $false; error = "Audio file not found." }
+                } else {
+                    $engine = $null
+                    try {
+                        $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+                        $engine.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
+                        $engine.SetInputToWaveFile($wavPath)
+                        $sb = New-Object System.Text.StringBuilder
+                        while ($true) {
+                            $res = $engine.Recognize()
+                            if ($null -eq $res) { break }
+                            if ($res.Text) {
+                                [void]$sb.Append($res.Text).Append(" ")
+                            }
+                        }
+                        $resp = @{ id = $id; ok = $true; text = $sb.ToString().Trim() }
+                    } finally {
+                        if ($null -ne $engine) { $engine.Dispose() }
                     }
                 }
             }

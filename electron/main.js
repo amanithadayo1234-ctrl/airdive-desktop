@@ -7,12 +7,14 @@ const {
   Menu,
   nativeImage,
   screen,
+  session,
   Tray,
 } = require('electron');
 const path = require('node:path');
 const { WindowsController } = require('./windowsController');
 const { ConfigStore } = require('./configStore');
 const { AgentLoop } = require('./agentLoop');
+const { transcribeAudio } = require('./voiceTranscribe');
 
 let barWindow = null;
 let overlayWindow = null;
@@ -356,6 +358,18 @@ function setupIpc() {
     }
   });
 
+  ipcMain.handle('voice:transcribe', async (_ev, wavBase64) => {
+    const result = await transcribeAudio({
+      wavBase64,
+      config: configStore.get(),
+      controller,
+    });
+    if (result?.text) {
+      addHistory('voice', `Heard (${result.engine}): ${result.text}`);
+    }
+    return result;
+  });
+
   ipcMain.on('overlay:interactive', (_ev, interactive) => {
     if (!overlayWindow || overlayWindow.isDestroyed()) return;
     if (interactive) {
@@ -367,6 +381,12 @@ function setupIpc() {
 }
 
 app.whenReady().then(async () => {
+  const allowedMedia = new Set(['media', 'microphone', 'audioCapture']);
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowedMedia.has(permission));
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(allowedMedia.has(permission));
+  });
+
   configStore = new ConfigStore(app.getPath('userData'));
   controller = new WindowsController();
   controller.ensureStarted().catch((err) => {

@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('airdive', {
   runPrompt: (prompt, modeOverride) => ipcRenderer.invoke('agent:run', { prompt, modeOverride }),
   stopAgent: (reason) => ipcRenderer.invoke('agent:stop', reason),
   resolveReview: (approved) => ipcRenderer.invoke('agent:resolveReview', approved),
+  transcribeVoice: (wavBase64) => ipcRenderer.invoke('voice:transcribe', wavBase64),
 
   // Settings & Config
   getConfig: () => ipcRenderer.invoke('config:get'),

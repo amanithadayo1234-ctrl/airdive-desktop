@@ -7,6 +7,11 @@ const path = require('node:path');
 const { parseDirectLocalCommand, extractJsonObject } = require('../electron/aiProviders');
 const { isSensitiveStep } = require('../electron/agentLoop');
 const { ConfigStore } = require('../electron/configStore');
+const { transcribeAudio } = require('../electron/voiceTranscribe');
+
+test('transcribeAudio rejects empty or tiny audio recordings cleanly', async () => {
+  await assert.rejects(() => transcribeAudio({ wavBase64: '', config: {} }), /too short/i);
+});
 
 test('parseDirectLocalCommand handles zero-key Windows launch commands', () => {
   const chrome = parseDirectLocalCommand('open chrome', 'auto');

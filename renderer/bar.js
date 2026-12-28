@@ -20,7 +20,8 @@ const modeButtons = Array.from(document.querySelectorAll('.mode-seg button'));
 let currentMode = 'auto';
 let isBusy = false;
 let isListening = false;
-let recognition = null;
+let isTranscribing = false;
+let activeRecorder = null;
 let lastEscTs = 0;
 
 function syncBarHeight() {
@@ -52,7 +53,7 @@ function speakText(text) {
     u.rate = 1.06;
     window.speechSynthesis.speak(u);
   } catch {
-    // ignore speech errors
+    // ignore speech synthesis errors
   }
 }
 
@@ -67,7 +68,11 @@ function updateStatus({ state, text, tone = 'neutral', spoken = '' }) {
         ? 'Controlling'
         : state === 'review'
           ? 'Review'
-          : 'AirDive';
+          : state === 'listening'
+            ? 'Listening'
+            : state === 'transcribing'
+              ? 'Voice'
+              : 'AirDive';
   if (text) statusText.textContent = text;
   if (spoken) speakText(spoken);
   syncBarHeight();
@@ -118,69 +123,218 @@ denyBtn.addEventListener('click', () => {
   syncBarHeight();
 });
 
-function toggleVoice() {
-  if (isListening) {
-    recognition?.stop();
-    isListening = false;
-    micBtn.classList.remove('is-live');
-    pillEl.classList.remove('is-listening');
+// ── Native 16 kHz Mono PCM WAV Microphone Recorder (works 100% inside Electron) ──
+
+function downsampleTo16k(float32Buffers, inputRate) {
+  let totalLen = 0;
+  for (const buf of float32Buffers) totalLen += buf.length;
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  for (const buf of float32Buffers) {
+    merged.set(buf, offset);
+    offset += buf.length;
+  }
+
+  const targetRate = 16000;
+  if (inputRate === targetRate) return merged;
+  const ratio = inputRate / targetRate;
+  const outLen = Math.max(1, Math.floor(merged.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i += 1) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(merged.length, Math.floor((i + 1) * ratio));
+    let sum = 0;
+    let count = 0;
+    for (let j = start; j < end; j += 1) {
+      sum += merged[j];
+      count += 1;
+    }
+    out[i] = count > 0 ? sum / count : merged[start] || 0;
+  }
+  return out;
+}
+
+function encodeWavBase64(samples, sampleRate = 16000) {
+  const numBytes = samples.length * 2;
+  const buffer = new ArrayBuffer(44 + numBytes);
+  const view = new DataView(buffer);
+
+  const writeStr = (pos, str) => {
+    for (let i = 0; i < str.length; i += 1) view.setUint8(pos + i, str.charCodeAt(i));
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // Byte rate
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, numBytes, true);
+
+  let idx = 44;
+  for (let i = 0; i < samples.length; i += 1) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(idx, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    idx += 2;
+  }
+
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function stopAndTranscribe() {
+  if (!activeRecorder) return;
+  const rec = activeRecorder;
+  activeRecorder = null;
+  isListening = false;
+  micBtn.classList.remove('is-live');
+  pillEl.classList.remove('is-listening');
+
+  clearTimeout(rec.maxTimer);
+  try {
+    rec.processor.disconnect();
+    rec.source.disconnect();
+    rec.stream.getTracks().forEach((t) => t.stop());
+    await rec.audioCtx.close();
+  } catch {
+    // ignore cleanup errors
+  }
+
+  if (rec.chunks.length === 0) {
+    updateStatus({ state: 'idle', text: 'No audio captured—check your Windows microphone.', tone: 'amber' });
     return;
   }
 
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) {
+  isTranscribing = true;
+  micBtn.classList.add('is-processing');
+  updateStatus({ state: 'transcribing', text: 'Transcribing your voice command…', tone: 'info' });
+
+  try {
+    const pcm16k = downsampleTo16k(rec.chunks, rec.sampleRate);
+    const wavBase64 = encodeWavBase64(pcm16k, 16000);
+    const result = await window.airdive.transcribeVoice(wavBase64);
+    const spoken = String(result?.text || '').trim();
+    if (!spoken) {
+      updateStatus({
+        state: 'idle',
+        text: 'Did not catch any words—click the mic and speak clearly, or type your command.',
+        tone: 'amber',
+      });
+      return;
+    }
+    cmdInput.value = spoken;
+    submitCommand(spoken);
+  } catch (err) {
     updateStatus({
       state: 'idle',
-      text: 'Voice recognition is unavailable in this Electron build—type directly in the bar.',
+      text: err instanceof Error ? err.message : 'Voice transcription failed.',
       tone: 'amber',
     });
-    return;
+  } finally {
+    isTranscribing = false;
+    micBtn.classList.remove('is-processing');
   }
+}
 
-  recognition = new SpeechRec();
-  recognition.lang = 'en-US';
-  recognition.interimResults = true;
-  recognition.continuous = false;
+async function startVoiceCapture() {
+  if (isTranscribing) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+      video: false,
+    });
 
-  recognition.onstart = () => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const audioCtx = new AudioCtx();
+    const source = audioCtx.createMediaStreamSource(stream);
+    const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+    const silentGain = audioCtx.createGain();
+    silentGain.gain.value = 0;
+
+    const chunks = [];
+    let speechDetected = false;
+    let lastSpeechAt = Date.now();
+    const startedAt = Date.now();
+
+    const rec = {
+      stream,
+      audioCtx,
+      source,
+      processor,
+      silentGain,
+      sampleRate: audioCtx.sampleRate,
+      chunks,
+      maxTimer: setTimeout(() => {
+        if (activeRecorder === rec) void stopAndTranscribe();
+      }, 18000),
+    };
+    activeRecorder = rec;
+
+    processor.onaudioprocess = (ev) => {
+      if (activeRecorder !== rec) return;
+      const input = ev.inputBuffer.getChannelData(0);
+      chunks.push(new Float32Array(input));
+
+      // Compute RMS volume for silence auto-stop (VAD)
+      let sumSq = 0;
+      for (let i = 0; i < input.length; i += 1) sumSq += input[i] * input[i];
+      const rms = Math.sqrt(sumSq / input.length);
+      const now = Date.now();
+
+      if (rms > 0.018) {
+        speechDetected = true;
+        lastSpeechAt = now;
+      } else if (speechDetected && now - lastSpeechAt > 1450 && now - startedAt > 1200) {
+        void stopAndTranscribe();
+      }
+    };
+
+    source.connect(processor);
+    processor.connect(silentGain);
+    silentGain.connect(audioCtx.destination);
+
     isListening = true;
     micBtn.classList.add('is-live');
     pillEl.classList.add('is-listening');
-    updateStatus({ state: 'idle', text: 'Listening… speak your command naturally.', tone: 'info' });
-  };
-
-  recognition.onresult = (event) => {
-    let transcript = '';
-    let isFinal = false;
-    for (let i = event.resultIndex; i < event.results.length; i += 1) {
-      transcript += event.results[i][0].transcript;
-      if (event.results[i].isFinal) isFinal = true;
-    }
-    cmdInput.value = transcript;
-    if (isFinal && transcript.trim()) {
-      submitCommand(transcript.trim());
-    }
-  };
-
-  recognition.onerror = (ev) => {
+    updateStatus({
+      state: 'listening',
+      text: 'Listening… speak now (auto-sends when you pause, or click mic to finish).',
+      tone: 'info',
+    });
+  } catch (err) {
     isListening = false;
     micBtn.classList.remove('is-live');
     pillEl.classList.remove('is-listening');
-    if (ev.error !== 'aborted' && ev.error !== 'no-speech') {
-      updateStatus({ state: 'idle', text: `Voice error: ${ev.error}. You can type anytime.`, tone: 'amber' });
-    }
-  };
+    const detail = err instanceof Error ? err.message : String(err);
+    updateStatus({
+      state: 'idle',
+      text: `Microphone access failed (${detail}). Check Windows Settings → Privacy → Microphone.`,
+      tone: 'amber',
+    });
+  }
+}
 
-  recognition.onend = () => {
-    isListening = false;
-    micBtn.classList.remove('is-live');
-    pillEl.classList.remove('is-listening');
-  };
-
-  try {
-    recognition.start();
-  } catch {
-    isListening = false;
+function toggleVoice() {
+  if (isListening) {
+    void stopAndTranscribe();
+  } else {
+    void startVoiceCapture();
   }
 }
 
@@ -193,6 +347,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
+    if (isListening) {
+      void stopAndTranscribe();
+      return;
+    }
     const now = Date.now();
     if (isBusy && now - lastEscTs <= 1000) {
       lastEscTs = 0;

@@ -183,6 +183,10 @@ class WindowsController {
     return this.send({ action: 'open_app', target: String(target || '').trim() });
   }
 
+  async transcribeWav(filePath) {
+    return this.send({ action: 'transcribe_wav', path: String(filePath || '') }, 20000);
+  }
+
   stop() {
     if (this.proc && !this.proc.killed) {
       try {
