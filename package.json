@@ -1,0 +1,61 @@
+{
+  "name": "airdive-desktop",
+  "productName": "AirDive",
+  "version": "1.0.0",
+  "description": "Skydive-style voice & vision AI desktop agent for Windows 10/11 — sees your screen, draws click-through guidance, opens apps, and controls your real mouse and keyboard.",
+  "main": "electron/main.js",
+  "author": "amanithadayo1234-ctrl",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/smoke.test.js",
+    "check": "node --check electron/main.js && node --check electron/preload.js && node --check electron/windowsController.js && node --check electron/aiProviders.js && node --check electron/agentLoop.js && node --check electron/configStore.js && node --check renderer/bar.js && node --check renderer/overlay.js && node --check renderer/settings.js",
+    "build:win": "electron-builder --win --x64",
+    "build:dir": "electron-builder --win --x64 --dir"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.airdive.desktop",
+    "productName": "AirDive",
+    "copyright": "Copyright © 2026 AirDive",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "electron/win-input-worker.ps1"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AirDive"
+    }
+  }
+}

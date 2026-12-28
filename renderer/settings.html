@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AirDive Settings & Activity</title>
+    <link rel="stylesheet" href="./settings.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="brand">
+          <img src="../assets/icon.png" alt="AirDive icon" />
+          <div>
+            <h1>AirDive</h1>
+            <span>Windows Desktop Agent</span>
+          </div>
+        </div>
+
+        <nav class="nav" role="tablist">
+          <button type="button" data-tab="engine" class="is-active">AI Engine & Speed</button>
+          <button type="button" data-tab="instructions">Custom Instructions</button>
+          <button type="button" data-tab="privacy">Privacy Masks</button>
+          <button type="button" data-tab="activity">Activity & Hotkeys</button>
+        </nav>
+
+        <div class="hotkey-card">
+          <strong>Global Shortcuts</strong>
+          <div><span>Toggle Bar</span><kbd>Ctrl+Space</kbd></div>
+          <div><span>Emergency Stop</span><kbd>Ctrl+Shift+X</kbd></div>
+          <div><span>Guide / Act</span><kbd>Ctrl+Shift+G</kbd></div>
+          <div><span>Voice Mic</span><kbd>Alt+D</kbd></div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <!-- ENGINE TAB -->
+        <section id="tab-engine" class="tab-panel">
+          <h2>AI Engine & Control Speed</h2>
+          <p class="subtitle">Choose the vision model that watches your desktop and controls mouse/keyboard actions. Settings stay locally on your PC.</p>
+
+          <div class="card">
+            <label class="field">
+              <span>AI Provider</span>
+              <select id="providerSelect">
+                <option value="gemini">Google Gemini (Gemini Helium / 3.5 Flash-Lite)</option>
+                <option value="openai">OpenAI (GPT-4.1 / GPT-4.1-mini)</option>
+                <option value="ollama">Local / Offline Ollama (Free & Private)</option>
+              </select>
+            </label>
+
+            <div id="geminiFields" class="provider-group">
+              <label class="field">
+                <span>Gemini API Key</span>
+                <div class="input-row">
+                  <input id="geminiApiKey" type="password" placeholder="AIza…" autocomplete="off" />
+                  <button type="button" class="toggle-vis" data-target="geminiApiKey">Show</button>
+                </div>
+              </label>
+            </div>
+
+            <div id="openaiFields" class="provider-group hidden">
+              <label class="field">
+                <span>OpenAI API Key</span>
+                <div class="input-row">
+                  <input id="openaiApiKey" type="password" placeholder="sk-…" autocomplete="off" />
+                  <button type="button" class="toggle-vis" data-target="openaiApiKey">Show</button>
+                </div>
+              </label>
+            </div>
+
+            <div id="ollamaFields" class="provider-group hidden">
+              <div class="grid-2">
+                <label class="field">
+                  <span>Ollama Server URL</span>
+                  <input id="ollamaUrl" type="text" placeholder="http://localhost:11434" />
+                </label>
+                <label class="field">
+                  <span>Vision Model Name</span>
+                  <input id="ollamaModel" type="text" placeholder="llama3.2-vision" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="grid-2">
+              <label class="field">
+                <span>Model Speed</span>
+                <select id="modelSpeed">
+                  <option value="default">Default (Higher accuracy)</option>
+                  <option value="fastest">Fastest (Lowest latency)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Cursor Action Speed</span>
+                <select id="actionSpeed">
+                  <option value="deliberate">Deliberate (Slow, easy to watch)</option>
+                  <option value="balanced">Balanced (Default)</option>
+                  <option value="fast">Fast (Rapid clicks & typing)</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="field">
+              <span>Max Steps Per Task</span>
+              <input id="maxSteps" type="number" min="1" max="25" value="14" />
+            </label>
+
+            <label class="check-row">
+              <input id="confirmSensitive" type="checkbox" checked />
+              <span>Pause for approval before sending emails/messages, deleting files, or purchases</span>
+            </label>
+            <label class="check-row">
+              <input id="detectMouseTakeover" type="checkbox" checked />
+              <span>Pause immediately whenever I physically move my mouse</span>
+            </label>
+            <label class="check-row">
+              <input id="ttsEnabled" type="checkbox" checked />
+              <span>Speak short voice confirmations aloud</span>
+            </label>
+
+            <div class="save-bar">
+              <button id="saveEngineBtn" type="button" class="btn-primary">Save Settings</button>
+              <span id="saveFeedback" class="save-feedback"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- INSTRUCTIONS TAB -->
+        <section id="tab-instructions" class="tab-panel hidden">
+          <h2>Custom Instructions</h2>
+          <p class="subtitle">Tell AirDive your permanent working habits once so it follows them across every Windows app.</p>
+
+          <form id="instForm" class="card">
+            <div class="grid-2">
+              <input id="instTitle" type="text" maxlength="100" placeholder="Short title (e.g., Default browser)" required />
+              <select id="instCategory">
+                <option value="workflow">Workflow Habit</option>
+                <option value="safeguard">Safeguard Rule</option>
+                <option value="overlay">Overlay Style</option>
+              </select>
+            </div>
+            <textarea id="instBody" rows="2" maxlength="1000" placeholder="e.g., Always open links in Chrome and save downloads into Reports." required></textarea>
+            <button type="submit" class="btn-primary">Add Instruction</button>
+          </form>
+
+          <div id="instList" class="list-stack"></div>
+        </section>
+
+        <!-- PRIVACY TAB -->
+        <section id="tab-privacy" class="tab-panel hidden">
+          <h2>Privacy Redaction Masks</h2>
+          <p class="subtitle">Shield sensitive regions of your screen (like password managers or chat sidebars). Active masks are painted solid black locally before any frame reaches an AI model.</p>
+
+          <form id="maskForm" class="card">
+            <input id="maskLabel" type="text" maxlength="80" placeholder="Zone label (e.g., Password Manager)" required />
+            <div class="grid-4">
+              <label class="field"><span>Left %</span><input id="maskX" type="number" min="0" max="95" value="72" /></label>
+              <label class="field"><span>Top %</span><input id="maskY" type="number" min="0" max="95" value="10" /></label>
+              <label class="field"><span>Width %</span><input id="maskW" type="number" min="4" max="100" value="25" /></label>
+              <label class="field"><span>Height %</span><input id="maskH" type="number" min="4" max="100" value="80" /></label>
+            </div>
+            <button type="submit" class="btn-primary">Add Privacy Zone</button>
+          </form>
+
+          <div id="maskList" class="list-stack"></div>
+        </section>
+
+        <!-- ACTIVITY TAB -->
+        <section id="tab-activity" class="tab-panel hidden">
+          <div class="panel-top">
+            <div>
+              <h2>Live Activity Log</h2>
+              <p class="subtitle">Screenshots and voice audio are never saved to disk—only this text action audit trail.</p>
+            </div>
+            <button id="clearHistoryBtn" type="button" class="btn-secondary">Clear Log</button>
+          </div>
+
+          <div id="historyList" class="list-stack"></div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./settings.js"></script>
+  </body>
+</html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AirDive Overlay</title>
+    <link rel="stylesheet" href="./overlay.css" />
+  </head>
+  <body>
+    <div id="borderHalo" class="border-halo hidden">
+      <div class="active-badge">AirDive Controlling PC · Move mouse or press Ctrl+Shift+X to stop</div>
+    </div>
+
+    <div id="masksLayer" class="layer"></div>
+    <svg id="arrowsSvg" class="arrows-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+    <div id="annotationsLayer" class="layer"></div>
+
+    <script src="./overlay.js"></script>
+  </body>
+</html>
