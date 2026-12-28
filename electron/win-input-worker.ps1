@@ -470,7 +470,13 @@ while ($true) {
                 } else {
                     $engine = $null
                     try {
-                        $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine
+                        $installed = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
+                        if ($null -eq $installed -or $installed.Count -eq 0) {
+                            throw "No Windows desktop speech language pack is installed on this PC."
+                        }
+                        $chosen = $installed | Where-Object { $_.Culture.Name -like "en-*" } | Select-Object -First 1
+                        if ($null -eq $chosen) { $chosen = $installed[0] }
+                        $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine($chosen.Culture)
                         $engine.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
                         $engine.SetInputToWaveFile($wavPath)
                         $sb = New-Object System.Text.StringBuilder
@@ -481,7 +487,7 @@ while ($true) {
                                 [void]$sb.Append($res.Text).Append(" ")
                             }
                         }
-                        $resp = @{ id = $id; ok = $true; text = $sb.ToString().Trim() }
+                        $resp = @{ id = $id; ok = $true; text = $sb.ToString().Trim(); culture = $chosen.Culture.Name }
                     } finally {
                         if ($null -ne $engine) { $engine.Dispose() }
                     }

@@ -224,6 +224,14 @@ async function stopAndTranscribe() {
     const pcm16k = downsampleTo16k(rec.chunks, rec.sampleRate);
     const wavBase64 = encodeWavBase64(pcm16k, 16000);
     const result = await window.airdive.transcribeVoice(wavBase64);
+    if (result && result.ok === false) {
+      updateStatus({
+        state: 'idle',
+        text: result.error || 'Voice transcription failed.',
+        tone: 'amber',
+      });
+      return;
+    }
     const spoken = String(result?.text || '').trim();
     if (!spoken) {
       updateStatus({
@@ -236,9 +244,10 @@ async function stopAndTranscribe() {
     cmdInput.value = spoken;
     submitCommand(spoken);
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
     updateStatus({
       state: 'idle',
-      text: err instanceof Error ? err.message : 'Voice transcription failed.',
+      text: rawMsg.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, ''),
       tone: 'amber',
     });
   } finally {
@@ -250,17 +259,25 @@ async function stopAndTranscribe() {
 async function startVoiceCapture() {
   if (isTranscribing) return;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-      video: false,
-    });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    }
 
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     const audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
     const source = audioCtx.createMediaStreamSource(stream);
     const processor = audioCtx.createScriptProcessor(4096, 1, 1);
 
@@ -297,10 +314,10 @@ async function startVoiceCapture() {
       const rms = Math.sqrt(sumSq / input.length);
       const now = Date.now();
 
-      if (rms > 0.018) {
+      if (rms > 0.01) {
         speechDetected = true;
         lastSpeechAt = now;
-      } else if (speechDetected && now - lastSpeechAt > 1450 && now - startedAt > 1200) {
+      } else if (speechDetected && now - lastSpeechAt > 1400 && now - startedAt > 1100) {
         void stopAndTranscribe();
       }
     };
@@ -314,7 +331,7 @@ async function startVoiceCapture() {
     pillEl.classList.add('is-listening');
     updateStatus({
       state: 'listening',
-      text: 'Listening… speak now (auto-sends when you pause, or click mic to finish).',
+      text: 'Listening (v1.0.2)… speak now, then pause or click mic to send.',
       tone: 'info',
     });
   } catch (err) {
@@ -324,7 +341,7 @@ async function startVoiceCapture() {
     const detail = err instanceof Error ? err.message : String(err);
     updateStatus({
       state: 'idle',
-      text: `Microphone access failed (${detail}). Check Windows Settings → Privacy → Microphone.`,
+      text: `Microphone access failed (${detail}). Open Windows Settings → Privacy → Microphone and enable desktop apps.`,
       tone: 'amber',
     });
   }

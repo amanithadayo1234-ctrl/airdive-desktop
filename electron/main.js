@@ -172,7 +172,7 @@ function createTray() {
   const iconPath = path.join(__dirname, '..', 'assets', 'icon.png');
   const icon = nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 });
   tray = new Tray(icon);
-  tray.setToolTip('AirDive — Voice & Vision Desktop Agent (Ctrl+Space)');
+  tray.setToolTip(`AirDive v${app.getVersion()} — Voice & Vision Desktop Agent (Ctrl+Space)`);
 
   const menu = Menu.buildFromTemplate([
     {
@@ -359,15 +359,21 @@ function setupIpc() {
   });
 
   ipcMain.handle('voice:transcribe', async (_ev, wavBase64) => {
-    const result = await transcribeAudio({
-      wavBase64,
-      config: configStore.get(),
-      controller,
-    });
-    if (result?.text) {
-      addHistory('voice', `Heard (${result.engine}): ${result.text}`);
+    try {
+      const result = await transcribeAudio({
+        wavBase64,
+        config: configStore.get(),
+        controller,
+      });
+      if (result?.text) {
+        addHistory('voice', `Heard (${result.engine}): ${result.text}`);
+      }
+      return { ok: true, ...result };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      addHistory('error', `Voice: ${message}`);
+      return { ok: false, error: message };
     }
-    return result;
   });
 
   ipcMain.on('overlay:interactive', (_ev, interactive) => {
@@ -380,7 +386,17 @@ function setupIpc() {
   });
 }
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    showAndFocusBar();
+  });
+}
+
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return;
   const allowedMedia = new Set(['media', 'microphone', 'audioCapture']);
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowedMedia.has(permission));
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
