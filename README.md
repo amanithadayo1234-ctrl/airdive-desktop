@@ -24,8 +24,8 @@
 1. Open the **Actions** tab in this GitHub repository.
 2. Click the latest **Build Windows Installer** run.
 3. Download the **`AirDive-Windows-x64`** artifact—it includes both:
-   - `AirDive-1.0.0-x64-nsis.exe` (standard Windows installer with Start Menu & Desktop shortcut)
-   - `AirDive-1.0.0-x64-portable.exe` (run immediately without installing)
+   - `AirDive-1.0.0-Setup.exe` (standard Windows installer with Start Menu & Desktop shortcut)
+   - `AirDive-1.0.0-Portable.exe` (run immediately without installing)
 
 ### Option 2: Run From Source (Node.js 20+)
 ```powershell
