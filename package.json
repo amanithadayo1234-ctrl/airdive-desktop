@@ -1,7 +1,7 @@
 {
   "name": "airdive-desktop",
   "productName": "AirDive",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Skydive-style voice & vision AI desktop agent for Windows 10/11 — sees your screen, draws click-through guidance, opens apps, and controls your real mouse and keyboard.",
   "main": "electron/main.js",
   "author": "amanithadayo1234-ctrl",
@@ -17,7 +17,7 @@
     "@google/genai": "^3.12.0"
   },
   "devDependencies": {
-    "electron": "^35.1.5",
+    "electron": "35.2.1",
     "electron-builder": "^26.0.12"
   },
   "build": {

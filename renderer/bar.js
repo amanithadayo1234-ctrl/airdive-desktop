@@ -7,6 +7,7 @@ const sendBtn = document.getElementById('sendBtn');
 const stopBtn = document.getElementById('stopBtn');
 const clearBtn = document.getElementById('clearBtn');
 const settingsBtn = document.getElementById('settingsBtn');
+const hideBtn = document.getElementById('hideBtn');
 const statusStrip = document.getElementById('statusStrip');
 const statusBadge = document.getElementById('statusBadge');
 const statusText = document.getElementById('statusText');
@@ -101,6 +102,10 @@ clearBtn.addEventListener('click', () => {
 
 settingsBtn.addEventListener('click', () => {
   window.airdive.openSettings('engine');
+});
+
+hideBtn.addEventListener('click', () => {
+  window.airdive.hideBar();
 });
 
 modeButtons.forEach((btn) => {
@@ -331,7 +336,7 @@ async function startVoiceCapture() {
     pillEl.classList.add('is-listening');
     updateStatus({
       state: 'listening',
-      text: 'Listening (v1.0.2)… speak now, then pause or click mic to send.',
+      text: 'Listening (v1.0.3)… speak now, then pause or click mic to send.',
       tone: 'info',
     });
   } catch (err) {

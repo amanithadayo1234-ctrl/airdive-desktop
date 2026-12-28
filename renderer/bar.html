@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AirDive Bar</title>
+    <title></title>
     <link rel="stylesheet" href="./bar.css" />
   </head>
   <body>
@@ -62,11 +62,17 @@
             <circle cx="12" cy="12" r="3"/>
           </svg>
         </button>
+
+        <button id="hideBtn" class="icon-btn" type="button" title="Hide bar (Ctrl+Space to bring back)" aria-label="Hide bar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
       </div>
 
       <!-- Status Toast Strip -->
       <div id="statusStrip" class="status-strip">
-        <span id="statusBadge" class="status-badge">v1.0.2</span>
+        <span id="statusBadge" class="status-badge">v1.0.3</span>
         <span id="statusText" class="status-text">Ready (Ctrl+Space) · Click mic to speak, try "open notepad", or add a Gemini/OpenAI key in Settings.</span>
       </div>
 

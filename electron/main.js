@@ -49,15 +49,37 @@ function addHistory(kind, summary) {
   }
 }
 
+let overlayState = {
+  annotationCount: 0,
+  maskCount: 0,
+  borderActive: false,
+};
+
+function syncOverlayVisibility() {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  const shouldShow =
+    overlayState.annotationCount > 0 || overlayState.maskCount > 0 || overlayState.borderActive;
+  if (shouldShow) {
+    if (!overlayWindow.isVisible()) {
+      overlayWindow.showInactive();
+    }
+  } else if (overlayWindow.isVisible()) {
+    overlayWindow.hide();
+  }
+}
+
 function broadcastConfig(cfg) {
   [barWindow, settingsWindow].forEach((win) => {
     if (win && !win.isDestroyed()) {
       win.webContents.send('config:update', cfg);
     }
   });
+  const activeMasks = (cfg.privacyMasks || []).filter((m) => m && m.active);
+  overlayState.maskCount = activeMasks.length;
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     overlayWindow.webContents.send('overlay:masks', cfg.privacyMasks || []);
   }
+  syncOverlayVisibility();
 }
 
 function createOverlayWindow() {
@@ -69,10 +91,19 @@ function createOverlayWindow() {
     y,
     width,
     height,
+    title: '',
+    show: false,
     transparent: true,
+    backgroundColor: '#00000000',
     frame: false,
+    thickFrame: false,
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
     resizable: false,
     movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
     focusable: false,
     skipTaskbar: true,
     hasShadow: false,
@@ -84,8 +115,7 @@ function createOverlayWindow() {
     },
   });
 
-  // Hide overlay from desktopCapturer so AI vision sees the clean desktop underneath
-  overlayWindow.setContentProtection(true);
+  overlayWindow.setMenu(null);
   overlayWindow.setAlwaysOnTop(true, 'screen-saver');
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlayWindow.setIgnoreMouseEvents(true, { forward: true });
@@ -93,25 +123,36 @@ function createOverlayWindow() {
 
   overlayWindow.webContents.on('did-finish-load', () => {
     const cfg = configStore.get();
+    const activeMasks = (cfg.privacyMasks || []).filter((m) => m && m.active);
+    overlayState.maskCount = activeMasks.length;
     overlayWindow.webContents.send('overlay:masks', cfg.privacyMasks || []);
+    syncOverlayVisibility();
   });
 }
 
 function createBarWindow() {
   const display = screen.getPrimaryDisplay();
-  const barWidth = 760;
+  const barWidth = 770;
   const barHeight = 128;
   const x = Math.round(display.workArea.x + (display.workArea.width - barWidth) / 2);
-  const y = display.workArea.y + 14;
+  const y = display.workArea.y + 10;
 
   barWindow = new BrowserWindow({
     x,
     y,
     width: barWidth,
     height: barHeight,
+    title: '',
     transparent: true,
+    backgroundColor: '#00000000',
     frame: false,
+    thickFrame: false,
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
     resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
     skipTaskbar: true,
     hasShadow: false,
     alwaysOnTop: true,
@@ -122,8 +163,7 @@ function createBarWindow() {
     },
   });
 
-  // Keep AirDive bar invisible to screen captures so AI doesn't click on AirDive itself
-  barWindow.setContentProtection(true);
+  barWindow.setMenu(null);
   barWindow.setAlwaysOnTop(true, 'screen-saver');
   barWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   barWindow.loadFile(path.join(__dirname, '..', 'renderer', 'bar.html'));
@@ -230,25 +270,39 @@ function triggerEmergencyStop(reason) {
  * offscreen HTML5 canvas (zero native image libraries required).
  */
 async function captureRedactedDesktop(privacyMasks = []) {
-  const sources = await desktopCapturer.getSources({
-    types: ['screen'],
-    thumbnailSize: { width: 1280, height: 720 },
-  });
-  const primary = sources[0];
-  if (!primary) {
-    throw new Error('Could not capture screen. Check Windows screen capture permissions.');
-  }
-
-  const activeMasks = (privacyMasks || []).filter((m) => m && m.active);
-  if (activeMasks.length === 0 || !overlayWindow || overlayWindow.isDestroyed()) {
-    return primary.thumbnail.toJPEG(74).toString('base64');
-  }
-
-  const rawDataUrl = primary.thumbnail.toDataURL();
-  const maskedDataUrl = await overlayWindow.webContents.executeJavaScript(
-    `window.__redactFrame(${JSON.stringify(rawDataUrl)}, ${JSON.stringify(activeMasks)})`
+  const barVisible = Boolean(barWindow && !barWindow.isDestroyed() && barWindow.isVisible());
+  const overlayVisible = Boolean(
+    overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()
   );
-  return String(maskedDataUrl || '').replace(/^data:image\/[a-zA-Z]+;base64,/, '');
+
+  try {
+    if (barVisible) barWindow.setOpacity(0);
+    if (overlayVisible) overlayWindow.setOpacity(0);
+    await new Promise((r) => setTimeout(r, 35));
+
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: 1280, height: 720 },
+    });
+    const primary = sources[0];
+    if (!primary) {
+      throw new Error('Could not capture screen. Check Windows screen capture permissions.');
+    }
+
+    const activeMasks = (privacyMasks || []).filter((m) => m && m.active);
+    if (activeMasks.length === 0 || !overlayWindow || overlayWindow.isDestroyed()) {
+      return primary.thumbnail.toJPEG(74).toString('base64');
+    }
+
+    const rawDataUrl = primary.thumbnail.toDataURL();
+    const maskedDataUrl = await overlayWindow.webContents.executeJavaScript(
+      `window.__redactFrame(${JSON.stringify(rawDataUrl)}, ${JSON.stringify(activeMasks)})`
+    );
+    return String(maskedDataUrl || '').replace(/^data:image\/[a-zA-Z]+;base64,/, '');
+  } finally {
+    if (barVisible && barWindow && !barWindow.isDestroyed()) barWindow.setOpacity(1);
+    if (overlayVisible && overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.setOpacity(1);
+  }
 }
 
 function registerShortcuts() {
@@ -419,14 +473,18 @@ app.whenReady().then(async () => {
       }
     },
     emitAnnotations: (items) => {
+      overlayState.annotationCount = Array.isArray(items) ? items.length : 0;
       if (overlayWindow && !overlayWindow.isDestroyed()) {
         overlayWindow.webContents.send('overlay:annotations', items);
       }
+      syncOverlayVisibility();
     },
     emitBorder: (active) => {
+      overlayState.borderActive = Boolean(active);
       if (overlayWindow && !overlayWindow.isDestroyed()) {
         overlayWindow.webContents.send('overlay:border', active);
       }
+      syncOverlayVisibility();
     },
     requestReview: (payload) =>
       new Promise((resolve) => {
